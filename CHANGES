@@ -1,3 +1,9 @@
+v0.6 - Alpha 0.6 UNRELEASED
+======
+
+- brr-lwd: Add support for reactive styles and properties (by @panglesd)
+
+
 v0.5 - Alpha 0.5
 ======
 
@@ -19,6 +25,7 @@ v0.4 - Alpha 0.4
 - brr-lwd: support declarative events and set of css classes
 - Nottui: fix treatment of some terminal events that were delayed because of improper buffer flushing (reported by @darrenldl)
 - Nottui: split the Unix main loop into a separate `nottui-unix` package (by @dinosaure)
+- Introduce Nottui_unix: move platform-specific code of Nottui to a separate library (by @Dinosaure and @Reynir, #44, #51)
 
 v0.3 - Alpha 0.3
 ======
