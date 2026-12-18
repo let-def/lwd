@@ -1,0 +1,17 @@
+(documentation
+ (package brr-lwd))
+
+(executable
+ (name counter)
+ (modes js)
+ (libraries brr brr-lwd))
+
+(rule
+ (deps index.mld)
+ (targets counter.ml)
+ (action (bash "odoc extract-code --line-directives index.mld > counter.ml"))
+ (mode promote))
+
+(rule
+ (action (copy counter.bc.js counter.js))
+ (mode promote))

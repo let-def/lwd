@@ -1,0 +1,120 @@
+{0 Brr Lwd}
+
+This library allows to use Lwd's reactive engine using an API built on top of
+{!/brr/index}.
+
+The full API is available in the {!Brr_lwd} module (that is meant to be
+opened). In the rest of this page, we are going to comment examples of usage
+that should allow you to get started easily!
+
+The general idea with [brr-lwd] is that you have a state, represented by reactive
+values. Then, you derive reactive DOM elements from these values. Finally, you
+insert the reactive element(s) at the right place in the DOM.
+
+{1 A simple counter}
+
+This is the usual counter example, that you can increment or decrement with
+buttons. Let's start with the state first:
+
+{@ocaml[
+let counter = Lwd.var 0
+]}
+
+[counter] is an {{!Lwd.var}[Lwd] variable}: it can be {!Lwd.peeked},
+{!Lwd.update}d, or {{!Lwd.get}turned} into a {{!Lwd.t}reactive value}.
+
+{2 Reactive elements}
+
+Let's now make a reactive element showing the value of the counter.
+
+{@ocaml[
+open Lwd_infix
+open Brr_lwd
+
+let reactive_counter = Lwd.get counter
+
+let counter_el =
+  let txt : Brr.El.t Lwd.t =
+    let$ current_value : int = reactive_counter in
+    Brr.El.txt' (string_of_int current_value)
+  in
+  Elwd.div [`R txt]
+]}
+
+Let's analyze a bit the snippet above. First, {!Brr_lwd} is meant to be opened,
+as it contains a single module, {{!Brr_lwd.Elwd}[Elwd]}. The second [open] is
+about the [let$] syntax being in scope.
+
+We use [let$] to map the reactive [reactive_counter], an [int Lwd.t], into a
+reactive element, eg one of type [Brr.El.t Lwd.t], by providing a function
+taking an [int], named [current_value] above and returning the element. This is
+the usual monadic map, for reactive values.
+
+Now that we have a reactive element, [txt], we use for the first time one of the
+[Brr_lwd] API: a simple way to combine reactive elements. {!Elwd.div} takes a
+list of potentially reactive children and creates a reactive element.
+
+The [`R] tells that [txt] is actually reactive. We could have used [`P] to tell
+that the element is not reactive, or [`S] to tell that the number of elements
+itself is reactive. We will see examples of those later.
+
+{2 Updating the state through callbacks}
+
+Let's simply create buttons to increment and decrements the state.
+
+{@ocaml[
+let increment_button =
+  let button = Brr.El.button [Brr.El.txt' "+"] in
+  let _unlisten = Brr.Ev.(listen click) (fun _ev ->
+    Lwd.update ((+) 1) counter) (Brr.El.as_target button)
+  in
+  button
+
+let decrement_button =
+  let button = Brr.El.button [Brr.El.txt' "-"] in
+  let _unlisten = Brr.Ev.(listen click) (fun _ev ->
+    Lwd.update (fun x -> x - 1) counter) (Brr.El.as_target button)
+  in
+  button
+]}
+
+{2 Putting it all-together}
+
+Let's put all elements in a reactive one, and insert the reactive element in the DOM.
+
+{@ocaml[
+let main_element =
+  Elwd.div [`P increment_button; `P decrement_button; `R counter_el]
+]}
+
+As you can see, the [brr-lwd] interface allows us to mix reactive and static
+("pure") elements. What remains is to insert this element in the DOM. For this,
+you can use the functions listed in {!Elwd.label-inserting_in_dom}. Here, we
+will use {!Elwd.append_child} to add the reactive element to the body. (Note
+that ideally, this should be done after the document has loaded.)
+
+{@ocaml[
+let () =
+  let body = Brr.G.document |> Brr.Document.body in
+  let _root = Elwd.append_child body main_element in
+  ()
+]}
+
+
+{@ocaml[
+(* module State : sig
+  type t
+
+  val v : int -> t
+  val increment : t -> unit
+  val decrement : t -> unit
+  val r : t -> int Lwd.t
+end = struct
+  type t = int Lwd.var
+
+  let v i = Lwd.var i
+  let increment i = Lwd.update ((+) 1)
+  let decrement i = Lwd.update ((-) 1)
+  let r v = Lwd.get v
+end *)
+]}

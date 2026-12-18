@@ -45,7 +45,7 @@ val v :
     {!Brr.G.document}. *)
 
 
-(** {1 Inserting reactive elements in the DOM}  *)
+(** {1:inserting_in_dom Inserting reactive elements in the DOM}  *)
 
 type root
 
