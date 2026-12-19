@@ -1,0 +1,379 @@
+{0 Brr Lwd}
+
+This library allows to use Lwd's reactive engine using an API built on top of
+{!/brr/index}.
+
+The full API is available in the {!Brr_lwd} module (that is meant to be
+opened). In the rest of this page, we are going to comment examples of usage
+that should allow you to get started easily!
+
+The general idea with [brr-lwd] is that you have a state, represented by reactive
+values. Then, you derive reactive DOM elements from these values. Finally, you
+insert the reactive element(s) at the right place in the DOM.
+
+{1 A simple counter}
+
+This is the usual counter example, that you can increment or decrement with
+buttons. Let's start with the state first:
+
+{@ocaml name=counter[
+let counter = Lwd.var 0
+]}
+
+[counter] is an {{!Lwd.var}[Lwd] variable}: it can be {!Lwd.peeked},
+{!Lwd.update}d, or {{!Lwd.get}turned} into a {{!Lwd.t}reactive value}.
+
+{2 Reactive elements}
+
+Let's now make a reactive element showing the value of the counter.
+
+{@ocaml name=counter_el[
+open Lwd_infix
+open Brr_lwd
+
+let reactive_counter = Lwd.get counter
+
+let counter_el =
+  let txt : Brr.El.t Lwd.t =
+    let$ current_value : int = reactive_counter in
+    Brr.El.txt' (string_of_int current_value)
+  in
+  Elwd.div [`R txt]
+]}
+
+Let's analyze a bit the snippet above. First, {!Brr_lwd} is meant to be opened,
+as it contains a single module, {{!Brr_lwd.Elwd}[Elwd]}. The second [open] is
+about the [let$] syntax being in scope.
+
+We use [let$] to map the reactive [reactive_counter], an [int Lwd.t], into a
+reactive element, eg one of type [Brr.El.t Lwd.t], by providing a function
+taking an [int], named [current_value] above and returning the element. This is
+the usual monadic map, for reactive values.
+
+Now that we have a reactive element, [txt], we use for the first time one of the
+[Brr_lwd] API: a simple way to combine reactive elements. {!Elwd.div} takes a
+list of potentially reactive children and creates a reactive element.
+
+The [`R] tells that [txt] is actually reactive. We could have used [`P] to tell
+that the element is not reactive, or [`S] to tell that the number of elements
+itself is reactive. We will see examples of those later.
+
+{2 Updating the state through callbacks}
+
+Let's simply create buttons to increment and decrements the state.
+
+{@ocaml name=regular_buttons[
+let increment_button =
+  let button = Brr.El.button [Brr.El.txt' "+"] in
+  let _unlisten = Brr.Ev.(listen click) (fun _ev ->
+    Lwd.update ((+) 1) counter) (Brr.El.as_target button)
+  in
+  button
+
+let decrement_button =
+  let button = Brr.El.button [Brr.El.txt' "-"] in
+  let _unlisten = Brr.Ev.(listen click) (fun _ev ->
+    Lwd.update (fun x -> x - 1) counter) (Brr.El.as_target button)
+  in
+  button
+]}
+
+{2 Putting it all-together}
+
+Let's put all elements in a reactive one, and insert the reactive element in the DOM.
+
+{@ocaml name=main_element[
+let main_element =
+  Elwd.div [`P increment_button; `P decrement_button; `R counter_el]
+]}
+
+As you can see, the [brr-lwd] interface allows us to mix reactive and static
+("pure") elements. What remains is to insert this element in the DOM. For this,
+you can use the functions listed in {!Elwd.label-inserting_in_dom}. Here, we
+will use {!Elwd.append_child} to add the reactive element to the body. (Note
+that ideally, this should be done after the document has loaded.)
+
+{@ocaml name=appending[
+let () =
+  let body = Brr.G.document |> Brr.Document.body in
+  let _root = Elwd.append_child body main_element in
+  ()
+]}
+
+{2 Reactive properties}
+
+In addition to being able to have reactive children, reactive elements made with
+the {!Elwd} API can also have reactive properties (as well as reactive event
+handlers!).
+
+We are going to modify our decrement button so that it is disabled when the
+value is 0. We will use a reactive version of the [disable] property, so we
+switch the [decrement_button] implementation to use {!Elwd.button}. Replace the
+old definition with:
+
+{@ocaml name=disabled_buttons[
+let increment_button =
+  let handler =
+    Elwd.handler Brr.Ev.click (fun _ev -> Lwd.update ((+) 1) counter)
+  in
+  Elwd.button ~ev:[ `P handler ] [ `P (Brr.El.txt' "+") ]
+
+
+let decrement_button =
+  let handler =
+    Elwd.handler Brr.Ev.click (fun _ev -> Lwd.update (fun x -> x - 1) counter)
+  in
+  let disabled =
+    let$ value = reactive_counter in
+    Lwd_seq.element (Elwd.P (Brr.El.Prop.bool (Jstr.v "disabled"), value = 0))
+  in
+  Elwd.button ~pr:[ `S disabled ] ~ev:[ `P handler ] [ `P (Brr.El.txt' "-") ]
+]}
+
+This examplifies on a reactive element:
+- How to define an event handler,
+- How to define a reactive property.
+
+Note that the {!Elwd} element function always produce reactive element, so we
+need to adjust our [main_element] to:
+
+{@ocaml name=append_disabled[
+let main_element =
+  Elwd.div [`R increment_button; `R decrement_button; `R counter_el]
+]}
+
+{note
+
+  For historical reasons, the [class] property should be treated as an
+  attribute, and thus passed in the [~at] argument of [Elwd.div] (or any element
+  constructor from the same module).
+}
+
+{1 A simple TODO App}
+
+In this section, we are going to see see how to have a reactive number of
+children (or properties, event handlers, ...). The toy project we are going to
+build is a simple todo app, because I have absolutely no originality.
+
+There are two types to know for this in Lwd: {!Lwd_seq.t} and {!Lwd_table.t},
+all representing an ordered collection of elements.
+
+The first one, {!Lwd_seq.t}, is an immutable structure, just like simple
+lists. It has nothing reactive in itself, but is designed to be easier for the
+[Lwd] engine to track changes. It is "turned" reactive simply by wrapping it
+inside a {!Lwd.t}. In general, it is pretty lightweight.
+
+The second one, {!Lwd_table.t}, is a mutable table. It is similar in some sense
+to a {!Lwd.var}: one can derive a reactive value from it (often, an
+{!Lwd_seq.t}), and any mutation to it will then propagate to the reactive
+value. The API makes it easy to add and remove elements in it. It is a little
+bit more heavyweight than an {!Lwd_seq.t}.
+
+We'll see an example of both in our todo app example.
+
+{2 [Lwd] sequences}
+
+Let's first model task and task collections using {!Lwd.var} and {:Lwd_seq.t}.
+
+{@ocaml name=todoapp[
+open Lwd_infix
+open Brr_lwd
+
+type task = { name : string ; done_ : bool Lwd.var}
+
+type tasks = task Lwd_seq.t Lwd.var
+]}
+
+A "plain" version of the modelling would just remove the {!Lwd.var}. But here,
+we want the model to be reactive.
+
+Similarly to the counter section, we write OCaml function to display a [tasks],
+using {!Elwd}, as well as [let$], [let$*] and [and*] in order to handle the
+reactivity quite transparently.
+
+We first define a button to mark a task done. There is absolutely no reactivity
+here.
+
+{@ocaml name=todoapp_task[
+let button task =
+  let el =
+    Brr.El.input
+      ~at:[Brr.At.value (Jstr.v "Mark done") ; Brr.At.type' (Jstr.v "button")]
+      ()
+  in
+  let _ : Brr.Ev.listener =
+    Brr.Ev.listen Brr.Ev.click  (fun _ -> Lwd.set task.done_ true) (Brr.El.as_target el)
+  in
+  el
+]}
+
+Now, we create our first "reactive number of children". If the task is not done,
+it will have two children, the name and the button to mark it done. Otherwise,
+it has only one, the name. Similarly, a CSS class is only added if the task is done.
+
+{@ocaml name=todoapp_task[
+let task_el task =
+  let name_el = Brr.El.txt' task.name in
+  let button =
+    let$ disabled =Lwd.get task.done_ in
+    if disabled then Lwd_seq.empty
+    else Lwd_seq.element (button task)
+  in
+  let class' =
+    let$ disabled =Lwd.get task.done_ in
+    if disabled then
+      Lwd_seq.element (Brr.At.class' (Jstr.v "done"))
+    else Lwd_seq.empty
+  in
+  Elwd.li ~at:[`S class'] [`P name_el ; `S button]
+]}
+
+Additionally to having only one or zero elements, the two examples above are
+simple for another reason: their element are not reactive. In the example below,
+the number of elements is arbitrary, and the elements themselves are
+reactive. {!Lwd_seq} provides the {!Lwd_seq.lift} to trun a reactive collections
+of reactive elements, into a reactive collection:
+
+{@ocaml name=todoapp[
+let tasks_el (tasks : tasks) =
+  let tasks = Lwd.get tasks in
+  let tasks_el = Lwd_seq.map task_el tasks in
+  let tasks_el = Lwd_seq.lift tasks_el in
+  Elwd.ul [ `S tasks_el ]
+]}
+
+Also not the type of {!Lwd_seq.map}, which acts on reactive collections (not simply on collections!).
+
+Now, let's add an input field to add an item. It simplet {{!Lwd.set}[set]} the
+variable to a new {Lwd_seq.t}:
+
+{@ocaml name=todoapp[
+let adder tasks =
+  let el = Brr.El.input ~at:[Brr.At.type' (Jstr.v "text")] () in
+  let submit = Brr.El.input ~at:[Brr.At.type' (Jstr.v "button") ; Brr.At.value (Jstr.v "Submit")] () in
+  let _ : Brr.Ev.listener =
+    Brr.Ev.listen Brr.Ev.click (fun _ev ->
+      let new_task =
+        let name = Jstr.to_string (Brr.El.prop Brr.El.Prop.value el) in
+        { name; done_ = Lwd.var false }
+      in
+      Lwd.update
+        (fun tasks -> Lwd_seq.concat tasks (Lwd_seq.element new_task))
+        tasks
+      ) (Brr.El.as_target submit)
+  in
+  Brr.El.div [el; submit]
+]}
+
+And now we can put everything together
+
+{@ocaml name=todoapp[
+let tasks : tasks = Lwd.var Lwd_seq.empty
+
+let () =
+  let tasks_el = tasks_el tasks in
+  let adder = adder tasks in
+  let main_element = Elwd.div [`R tasks_el; `P adder] in
+  let body = Brr.G.document |> Brr.Document.body in
+  let _root = Elwd.append_child body main_element in
+  ()
+]}
+
+{2 [Lwd] tables}
+
+The previous version is all good, and theoretically we can go as far as we want
+regarding reactive collections with {!Lwd_seq}. When an element is appended to
+an {!Lwd_seq.t}, like above, it is relatively easy for the [Lwd] engine to
+detect that it can reuse previous computations/elements, and to avoid
+recomputing the beginning of the list.
+
+However, for instance if we'd need to remove elements in the middle of a
+collection, it would be harder to avoid recomputations. On the contrary, the
+mutable {!Lwd_table.t} allow to add and remove elements anywhere on the
+collection, while minimizing recomputations.
+
+We are going to examplify this, by using tables in our example above, and adding
+a button to remove all done tasks.
+
+{@ocaml name=todoapp_table_model[
+open Lwd_infix
+open Brr_lwd
+
+type task = { name : string ; done_ : bool Lwd.var}
+
+type tasks = task Lwd_table.t
+]}
+
+Now, [task_el] does not need to change, only [tasks_el]. We can turn a table
+into a reactive element, just like we do for {!Lwd.var} with {!Lwd.get}. In our case, we use {!Lwd_table.map_reduce} and a monoid: a way to combine two computed values from the collection. Conveniently, the {!Lwd_seq.monoid} allows us to turn a table into a reactive sequence, while avoiding most recomputations!
+
+{@ocaml name=todoapp_table[
+let tasks_el (tasks : tasks) =
+  let tasks_el =
+    Lwd_table.map_reduce
+      (fun _row task -> Lwd_seq.element (task_el task))
+      Lwd_seq.monoid tasks
+  in
+  Elwd.ul [ `S (Lwd_seq.lift tasks_el) ]
+]}
+
+Good! Now, we can use another function from the {!Lwd_table} API to add an
+element to the table, instead of our {!Lwd.set} with a new {!Lwd_seq.t} in the
+previous example. The only changed line compared to the previous example is the
+use of {!Lwd_table.append'}:
+
+{@ocaml name=todoapp_table[
+let adder tasks =
+  let el = Brr.El.input ~at:[Brr.At.type' (Jstr.v "text")] () in
+  let submit =
+    Brr.El.input
+      ~at:[Brr.At.type' (Jstr.v "button") ; Brr.At.value (Jstr.v "Submit")] ()
+  in
+  let _ : Brr.Ev.listener =
+    Brr.Ev.listen Brr.Ev.click (fun _ev ->
+      let name = Jstr.to_string (Brr.El.prop Brr.El.Prop.value el) in
+      Lwd_table.append' tasks { name; done_ = Lwd.var false })
+      (Brr.El.as_target submit)
+  in
+  Brr.El.div [el; submit]
+]}
+
+And, our addition to the example! Cleanin up done tasks. The table API is
+slightly lower level, we use {!Lwd_table.next}, {!Lwd_table.get} and
+{!Lwd_table.remove}:
+
+{@ocaml name=todoapp_table[
+let cleaner tasks =
+  let button = Brr.El.button [Brr.El.txt' "Garbage-collect tasks"] in
+  let rec clean = function
+    | None -> ()
+    | Some row ->
+        let next = Lwd_table.next row in
+        (match Lwd_table.get row with
+         | Some task when Lwd.peek task.done_ -> Lwd_table.remove row
+         | _ -> ());
+        clean next
+  in
+  let _ : Brr.Ev.listener =
+    Brr.Ev.listen Brr.Ev.click
+      (fun _ev -> clean (Lwd_table.first tasks))
+      (Brr.El.as_target button)
+  in
+  button
+]}
+
+And, as usual, we finally put everything together:
+
+{@ocaml name=todoapp_table[
+let tasks : tasks = Lwd_table.make ()
+
+let () =
+  let tasks_el = tasks_el tasks in
+  let adder = adder tasks in
+  let cleaner = cleaner tasks in
+  let main_element = Elwd.div [`R tasks_el; `P adder; `P cleaner] in
+  let body = Brr.G.document |> Brr.Document.body in
+  let _root = Elwd.append_child body main_element in
+  ()
+]}
+

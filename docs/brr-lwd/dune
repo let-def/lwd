@@ -1,0 +1,97 @@
+(documentation
+ (package brr-lwd))
+
+(executable
+ (name counter)
+ (modes js)
+ (libraries brr brr-lwd))
+
+(executable
+ (name counter_disabled)
+ (modes js)
+ (libraries brr brr-lwd))
+
+(executable
+ (name todo_app_seq)
+ (modes js)
+ (libraries brr brr-lwd))
+
+(executable
+ (name todo_app_table)
+ (modes js)
+ (libraries brr brr-lwd))
+
+(rule
+ (deps index.mld)
+ (targets counter.ml)
+ (action
+  (bash
+    "cd ../../ && \
+    odoc extract-code --line-directives \
+       --name=counter --name=counter_el --name=regular_buttons \
+       --name=main_element --name=appending \
+       docs/brr-lwd/index.mld > docs/brr-lwd/counter.ml"))
+ (mode promote))
+
+(rule
+ (deps index.mld)
+ (targets counter_disabled.ml)
+ (action
+  (bash
+    "cd ../../ && \
+    odoc extract-code --line-directives \
+       --name=counter --name=counter_el --name=disabled_buttons \
+       --name=append_disabled \
+       docs/brr-lwd/index.mld > docs/brr-lwd/counter_disabled.ml && \
+    odoc extract-code --line-directives \
+       --name=appending \
+       docs/brr-lwd/index.mld >> docs/brr-lwd/counter_disabled.ml"))
+ (mode promote))
+
+(rule
+ (deps index.mld)
+ (targets todo_app_seq.ml)
+ (action
+  (bash
+    "cd ../../ && \
+    odoc extract-code --line-directives \
+       --name=todoapp --name=todoapp_task \
+       docs/brr-lwd/index.mld > docs/brr-lwd/todo_app_seq.ml"))
+ (mode promote))
+
+(rule
+ (deps index.mld)
+ (targets todo_app_table.ml)
+ (action
+  (bash
+    "cd ../../ && \
+    odoc extract-code --line-directives \
+       --name=todoapp_table_model \
+       docs/brr-lwd/index.mld > docs/brr-lwd/todo_app_table.ml && \
+    odoc extract-code --line-directives \
+       --name=todoapp_task \
+       docs/brr-lwd/index.mld >> docs/brr-lwd/todo_app_table.ml && \
+    odoc extract-code --line-directives \
+       --name=todoapp_table \
+       docs/brr-lwd/index.mld >> docs/brr-lwd/todo_app_table.ml"))
+ (mode promote))
+
+(rule
+ (action
+  (copy counter.bc.js counter.js))
+ (mode promote))
+
+(rule
+ (action
+  (copy counter_disabled.bc.js counter_disabled.js))
+ (mode promote))
+
+(rule
+ (action
+  (copy todo_app_seq.bc.js todo_app_seq.js))
+ (mode promote))
+
+(rule
+ (action
+  (copy todo_app_table.bc.js todo_app_table.js))
+ (mode promote))

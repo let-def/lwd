@@ -1,3 +1,5 @@
+[@@@ocaml.warning "-a"]
+
 open Js_of_ocaml
 
 type raw_node = Dom.node Js.t
