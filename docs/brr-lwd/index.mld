@@ -194,7 +194,7 @@ reactivity quite transparently.
 We first define a button to mark a task done. There is absolutely no reactivity
 here.
 
-{@ocaml name=todoapp[
+{@ocaml name=todoapp_task[
 let button task =
   let el =
     Brr.El.input
@@ -211,7 +211,7 @@ Now, we create our first "reactive number of children". If the task is not done,
 it will have two children, the name and the button to mark it done. Otherwise,
 it has only one, the name. Similarly, a CSS class is only added if the task is done.
 
-{@ocaml name=todoapp[
+{@ocaml name=todoapp_task[
 let task_el task =
   let name_el = Brr.El.txt' task.name in
   let button =
@@ -274,6 +274,104 @@ let () =
   let tasks_el = tasks_el tasks in
   let adder = adder tasks in
   let main_element = Elwd.div [`R tasks_el; `P adder] in
+  let body = Brr.G.document |> Brr.Document.body in
+  let _root = Elwd.append_child body main_element in
+  ()
+]}
+
+{2 [Lwd] tables}
+
+The previous version is all good, and theoretically we can go as far as we want
+regarding reactive collections with {!Lwd_seq}. When an element is appended to
+an {!Lwd_seq.t}, like above, it is relatively easy for the [Lwd] engine to
+detect that it can reuse previous computations/elements, and to avoid
+recomputing the beginning of the list.
+
+However, for instance if we'd need to remove elements in the middle of a
+collection, it would be harder to avoid recomputations. On the contrary, the
+mutable {!Lwd_table.t} allow to add and remove elements anywhere on the
+collection, while minimizing recomputations.
+
+We are going to examplify this, by using tables in our example above, and adding
+a button to remove all done tasks.
+
+{@ocaml name=todoapp_table_model[
+open Lwd_infix
+open Brr_lwd
+
+type task = { name : string ; done_ : bool Lwd.var}
+
+type tasks = task Lwd_table.t
+]}
+
+Now, [task_el] does not need to change, only [tasks_el]. We can turn a table
+into a reactive element, just like we do for {!Lwd.var} with {!Lwd.get}. In our case, we use {!Lwd_table.map_reduce} and a monoid: a way to combine two computed values from the collection. Conveniently, the {!Lwd_seq.monoid} allows us to turn a table into a reactive sequence, while avoiding most recomputations!
+
+{@ocaml name=todoapp_table[
+let tasks_el (tasks : tasks) =
+  let tasks_el =
+    Lwd_table.map_reduce
+      (fun _row task -> Lwd_seq.element (task_el task))
+      Lwd_seq.monoid tasks
+  in
+  Elwd.ul [ `S (Lwd_seq.lift tasks_el) ]
+]}
+
+Good! Now, we can use another function from the {!Lwd_table} API to add an
+element to the table, instead of our {!Lwd.set} with a new {!Lwd_seq.t} in the
+previous example. The only changed line compared to the previous example is the
+use of {!Lwd_table.append'}:
+
+{@ocaml name=todoapp_table[
+let adder tasks =
+  let el = Brr.El.input ~at:[Brr.At.type' (Jstr.v "text")] () in
+  let submit =
+    Brr.El.input
+      ~at:[Brr.At.type' (Jstr.v "button") ; Brr.At.value (Jstr.v "Submit")] ()
+  in
+  let _ : Brr.Ev.listener =
+    Brr.Ev.listen Brr.Ev.click (fun _ev ->
+      let name = Jstr.to_string (Brr.El.prop Brr.El.Prop.value el) in
+      Lwd_table.append' tasks { name; done_ = Lwd.var false })
+      (Brr.El.as_target submit)
+  in
+  Brr.El.div [el; submit]
+]}
+
+And, our addition to the example! Cleanin up done tasks. The table API is
+slightly lower level, we use {!Lwd_table.next}, {!Lwd_table.get} and
+{!Lwd_table.remove}:
+
+{@ocaml name=todoapp_table[
+let cleaner tasks =
+  let button = Brr.El.button [Brr.El.txt' "Garbage-collect tasks"] in
+  let rec clean = function
+    | None -> ()
+    | Some row ->
+        let next = Lwd_table.next row in
+        (match Lwd_table.get row with
+         | Some task when Lwd.peek task.done_ -> Lwd_table.remove row
+         | _ -> ());
+        clean next
+  in
+  let _ : Brr.Ev.listener =
+    Brr.Ev.listen Brr.Ev.click
+      (fun _ev -> clean (Lwd_table.first tasks))
+      (Brr.El.as_target button)
+  in
+  button
+]}
+
+And, as usual, we finally put everything together:
+
+{@ocaml name=todoapp_table[
+let tasks : tasks = Lwd_table.make ()
+
+let () =
+  let tasks_el = tasks_el tasks in
+  let adder = adder tasks in
+  let cleaner = cleaner tasks in
+  let main_element = Elwd.div [`R tasks_el; `P adder; `P cleaner] in
   let body = Brr.G.document |> Brr.Document.body in
   let _root = Elwd.append_child body main_element in
   ()
