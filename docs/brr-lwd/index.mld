@@ -16,7 +16,7 @@ insert the reactive element(s) at the right place in the DOM.
 This is the usual counter example, that you can increment or decrement with
 buttons. Let's start with the state first:
 
-{@ocaml[
+{@ocaml name=counter[
 let counter = Lwd.var 0
 ]}
 
@@ -27,7 +27,7 @@ let counter = Lwd.var 0
 
 Let's now make a reactive element showing the value of the counter.
 
-{@ocaml[
+{@ocaml name=counter_el[
 open Lwd_infix
 open Brr_lwd
 
@@ -62,7 +62,7 @@ itself is reactive. We will see examples of those later.
 
 Let's simply create buttons to increment and decrements the state.
 
-{@ocaml[
+{@ocaml name=regular_buttons[
 let increment_button =
   let button = Brr.El.button [Brr.El.txt' "+"] in
   let _unlisten = Brr.Ev.(listen click) (fun _ev ->
@@ -82,7 +82,7 @@ let decrement_button =
 
 Let's put all elements in a reactive one, and insert the reactive element in the DOM.
 
-{@ocaml[
+{@ocaml name=main_element[
 let main_element =
   Elwd.div [`P increment_button; `P decrement_button; `R counter_el]
 ]}
@@ -93,28 +93,52 @@ you can use the functions listed in {!Elwd.label-inserting_in_dom}. Here, we
 will use {!Elwd.append_child} to add the reactive element to the body. (Note
 that ideally, this should be done after the document has loaded.)
 
-{@ocaml[
+{@ocaml name=appending[
 let () =
   let body = Brr.G.document |> Brr.Document.body in
   let _root = Elwd.append_child body main_element in
   ()
 ]}
 
+{2 Reactive properties}
 
-{@ocaml[
-(* module State : sig
-  type t
+In addition to being able to have reactive children, reactive elements made with
+the {!Elwd} API can also have reactive properties (as well as reactive event
+handlers!).
 
-  val v : int -> t
-  val increment : t -> unit
-  val decrement : t -> unit
-  val r : t -> int Lwd.t
-end = struct
-  type t = int Lwd.var
+We are going to modify our decrement button so that it is disabled when the
+value is 0. We will use a reactive version of the [disable] property, so we
+switch the [decrement_button] implementation to use {!Elwd.button}. Replace the
+old definition with:
 
-  let v i = Lwd.var i
-  let increment i = Lwd.update ((+) 1)
-  let decrement i = Lwd.update ((-) 1)
-  let r v = Lwd.get v
-end *)
+{@ocaml name=disabled_buttons[
+let increment_button =
+  let handler =
+    Elwd.handler Brr.Ev.click (fun _ev -> Lwd.update ((+) 1) counter)
+  in
+  Elwd.button ~ev:[ `P handler ] [ `P (Brr.El.txt' "+") ]
+
+
+let decrement_button =
+  let handler =
+    Elwd.handler Brr.Ev.click (fun _ev -> Lwd.update (fun x -> x - 1) counter)
+  in
+  let disabled =
+    let$ value = reactive_counter in
+    Lwd_seq.element (Elwd.P (Brr.El.Prop.bool (Jstr.v "disabled"), value = 0))
+  in
+  Elwd.button ~pr:[ `S disabled ] ~ev:[ `P handler ] [ `P (Brr.El.txt' "-") ]
 ]}
+
+This examplifies on a reactive element:
+- How to define an event handler,
+- How to define a reactive property.
+
+Note that the {!Elwd} element function always produce reactive element, so we
+need to adjust our [main_element] to:
+
+{@ocaml name=append_disabled[
+let main_element =
+  Elwd.div [`R increment_button; `R decrement_button; `R counter_el]
+]}
+

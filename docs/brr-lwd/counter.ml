@@ -1,9 +1,9 @@
-#19 "index.mld"
-        
+#19 "docs/brr-lwd/index.mld"
+                     
 let counter = Lwd.var 0
 
-#30 "index.mld"
-        
+#30 "docs/brr-lwd/index.mld"
+                        
 open Lwd_infix
 open Brr_lwd
 
@@ -16,10 +16,10 @@ let counter_el =
   in
   Elwd.div [`R txt]
 
-#65 "index.mld"
-        
+#65 "docs/brr-lwd/index.mld"
+                             
 let increment_button =
-  let button = Brr.El.button [Brr.El.txt' "Plus"] in
+  let button = Brr.El.button [Brr.El.txt' "+"] in
   let _unlisten = Brr.Ev.(listen click) (fun _ev ->
     Lwd.update ((+) 1) counter) (Brr.El.as_target button)
   in
@@ -32,33 +32,15 @@ let decrement_button =
   in
   button
 
-#85 "index.mld"
-        
+#85 "docs/brr-lwd/index.mld"
+                          
 let main_element =
   Elwd.div [`P increment_button; `P decrement_button; `R counter_el]
 
-#96 "index.mld"
-        
+#96 "docs/brr-lwd/index.mld"
+                       
 let () =
   let body = Brr.G.document |> Brr.Document.body in
   let _root = Elwd.append_child body main_element in
   ()
-
-#104 "index.mld"
-        
-(* module State : sig
-  type t
-
-  val v : int -> t
-  val increment : t -> unit
-  val decrement : t -> unit
-  val r : t -> int Lwd.t
-end = struct
-  type t = int Lwd.var
-
-  let v i = Lwd.var i
-  let increment i = Lwd.update ((+) 1)
-  let decrement i = Lwd.update ((-) 1)
-  let r v = Lwd.get v
-end *)
 

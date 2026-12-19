@@ -15,6 +15,8 @@
 
 (* -------------------------------------------------------------------------- *)
 
+[@@@ocaml.warning "-a"]
+
 (* A type of integers with infinity. *)
 
 type requirement =
