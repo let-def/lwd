@@ -142,3 +142,111 @@ let main_element =
   Elwd.div [`R increment_button; `R decrement_button; `R counter_el]
 ]}
 
+{note
+
+  For historical reasons, the [class] property should be treated as an
+  attribute, and thus passed in the [~at] argument of [Elwd.div] (or any element
+  constructor from the same module).
+}
+
+{1 A simple TODO App}
+
+In this section, we are going to see see how to have a reactive number of
+children (or properties, event handlers, ...). The toy project we are going to
+build is a simple todo app, because I have absolutely no originality.
+
+There are two types to know for this in Lwd: {!Lwd_seq.t} and {!Lwd_table.t},
+all representing an ordered collection of elements.
+
+The first one, {!Lwd_seq.t}, is an immutable structure, just like simple
+lists. It has nothing reactive in itself, but is designed to be easier for the
+[Lwd] engine to track changes. It is "turned" reactive simply by wrapping it
+inside a {!Lwd.t}. In general, it is pretty lightweight.
+
+The second one, {!Lwd_table.t}, is a mutable table. It is similar in some sense
+to a {!Lwd.var}: one can derive a reactive value from it (often, an
+{!Lwd_seq.t}), and any mutation to it will then propagate to the reactive
+value. The API makes it easy to add and remove elements in it. It is a little
+bit more heavyweight than an {!Lwd_seq.t}.
+
+We'll see an example of both in our todo app example.
+
+{2 [Lwd] sequences}
+
+Let's first model task and task collections using {!Lwd.var} and {:Lwd_seq.t}.
+
+{@ocaml name=todoapp[
+open Lwd_infix
+open Brr_lwd
+
+type task = { name : string ; done_ : bool Lwd.var}
+
+type tasks = task Lwd_seq.t Lwd.var
+]}
+
+A "plain" version of the modelling would just remove the {!Lwd.var}. But here,
+we want the model to be reactive.
+
+Similarly to the counter section, we write OCaml function to display a [tasks],
+using {!Elwd}, as well as [let$], [let$*] and [and*] in order to handle the
+reactivity quite transparently.
+
+{@ocaml name=todoapp[
+let task_el task =
+  let name_el = Brr.El.txt' task.name in
+  let button =
+    let handler = Elwd.handler Brr.Ev.click (fun _ -> Lwd.set task.done_ true) in
+    let value =
+      let$ d = Lwd.get task.done_ in
+      let v = if d then "Done" else "Todo" in
+      Elwd.P (Brr.El.Prop.value, Jstr.v v)
+    in
+    Elwd.input
+      ~pr:[`R value ; `P (P (Brr.El.Prop.jstr (Jstr.v "type"), Jstr.v "button"))]
+      ~ev:[`P handler]
+      ()
+  in
+  Elwd.li [`P name_el ; `R button]
+
+let tasks_el (tasks : 'a Lwd_seq.t Lwd.var) =
+  let tasks = Lwd.get tasks in
+  let tasks_el = Lwd_seq.map task_el tasks in
+  let tasks_el = Lwd_seq.lift tasks_el in
+  Elwd.ul [ `S tasks_el ]
+]}
+
+Now, let's add an input field to add an item
+
+{@ocaml name=todoapp[
+let adder tasks =
+  let el = Brr.El.input ~at:[Brr.At.type' (Jstr.v "text")] () in
+  let submit = Brr.El.input ~at:[Brr.At.type' (Jstr.v "button") ; Brr.At.value (Jstr.v "Submit")] () in
+  let _ : Brr.Ev.listener =
+    Brr.Ev.listen Brr.Ev.click (fun _ev ->
+      let new_task =
+        let name = Jstr.to_string (Brr.El.prop Brr.El.Prop.value el) in
+        { name; done_ = Lwd.var false }
+      in
+      Lwd.update
+        (fun tasks -> Lwd_seq.concat tasks (Lwd_seq.element new_task))
+        tasks
+      ) (Brr.El.as_target submit)
+  in
+  Brr.El.div [el; submit]
+]}
+
+And now we put everything together
+
+{@ocaml name=todoapp[
+let tasks : tasks = Lwd.var Lwd_seq.empty
+
+let () =
+  let tasks_el = tasks_el tasks in
+  let adder = adder tasks in
+  let main_element = Elwd.div [`R tasks_el; `P adder] in
+  let body = Brr.G.document |> Brr.Document.body in
+  let _root = Elwd.append_child body main_element in
+  ()
+]}
+}
+

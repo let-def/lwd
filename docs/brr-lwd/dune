@@ -11,6 +11,11 @@
  (modes js)
  (libraries brr brr-lwd))
 
+(executable
+ (name todo_app_seq)
+ (modes js)
+ (libraries brr brr-lwd))
+
 (rule
  (deps index.mld)
  (targets counter.ml)
@@ -39,6 +44,17 @@
  (mode promote))
 
 (rule
+ (deps index.mld)
+ (targets todo_app_seq.ml)
+ (action
+  (bash
+    "cd ../../ && \
+    odoc extract-code --line-directives \
+       --name=todoapp \
+       docs/brr-lwd/index.mld > docs/brr-lwd/todo_app_seq.ml"))
+ (mode promote))
+
+(rule
  (action
   (copy counter.bc.js counter.js))
  (mode promote))
@@ -46,4 +62,9 @@
 (rule
  (action
   (copy counter_disabled.bc.js counter_disabled.js))
+ (mode promote))
+
+(rule
+ (action
+  (copy todo_app_seq.bc.js todo_app_seq.js))
  (mode promote))
