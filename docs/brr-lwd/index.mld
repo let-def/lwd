@@ -191,31 +191,61 @@ Similarly to the counter section, we write OCaml function to display a [tasks],
 using {!Elwd}, as well as [let$], [let$*] and [and*] in order to handle the
 reactivity quite transparently.
 
+We first define a button to mark a task done. There is absolutely no reactivity
+here.
+
+{@ocaml name=todoapp[
+let button task =
+  let el =
+    Brr.El.input
+      ~at:[Brr.At.value (Jstr.v "Mark done") ; Brr.At.type' (Jstr.v "button")]
+      ()
+  in
+  let _ : Brr.Ev.listener =
+    Brr.Ev.listen Brr.Ev.click  (fun _ -> Lwd.set task.done_ true) (Brr.El.as_target el)
+  in
+  el
+]}
+
+Now, we create our first "reactive number of children". If the task is not done,
+it will have two children, the name and the button to mark it done. Otherwise,
+it has only one, the name. Similarly, a CSS class is only added if the task is done.
+
 {@ocaml name=todoapp[
 let task_el task =
   let name_el = Brr.El.txt' task.name in
   let button =
-    let handler = Elwd.handler Brr.Ev.click (fun _ -> Lwd.set task.done_ true) in
-    let value =
-      let$ d = Lwd.get task.done_ in
-      let v = if d then "Done" else "Todo" in
-      Elwd.P (Brr.El.Prop.value, Jstr.v v)
-    in
-    Elwd.input
-      ~pr:[`R value ; `P (P (Brr.El.Prop.jstr (Jstr.v "type"), Jstr.v "button"))]
-      ~ev:[`P handler]
-      ()
+    let$ disabled =Lwd.get task.done_ in
+    if disabled then Lwd_seq.empty
+    else Lwd_seq.element (button task)
   in
-  Elwd.li [`P name_el ; `R button]
+  let class' =
+    let$ disabled =Lwd.get task.done_ in
+    if disabled then
+      Lwd_seq.element (Brr.At.class' (Jstr.v "done"))
+    else Lwd_seq.empty
+  in
+  Elwd.li ~at:[`S class'] [`P name_el ; `S button]
+]}
 
-let tasks_el (tasks : 'a Lwd_seq.t Lwd.var) =
+Additionally to having only one or zero elements, the two examples above are
+simple for another reason: their element are not reactive. In the example below,
+the number of elements is arbitrary, and the elements themselves are
+reactive. {!Lwd_seq} provides the {!Lwd_seq.lift} to trun a reactive collections
+of reactive elements, into a reactive collection:
+
+{@ocaml name=todoapp[
+let tasks_el (tasks : tasks) =
   let tasks = Lwd.get tasks in
   let tasks_el = Lwd_seq.map task_el tasks in
   let tasks_el = Lwd_seq.lift tasks_el in
   Elwd.ul [ `S tasks_el ]
 ]}
 
-Now, let's add an input field to add an item
+Also not the type of {!Lwd_seq.map}, which acts on reactive collections (not simply on collections!).
+
+Now, let's add an input field to add an item. It simplet {{!Lwd.set}[set]} the
+variable to a new {Lwd_seq.t}:
 
 {@ocaml name=todoapp[
 let adder tasks =
@@ -235,7 +265,7 @@ let adder tasks =
   Brr.El.div [el; submit]
 ]}
 
-And now we put everything together
+And now we can put everything together
 
 {@ocaml name=todoapp[
 let tasks : tasks = Lwd.var Lwd_seq.empty
@@ -248,5 +278,4 @@ let () =
   let _root = Elwd.append_child body main_element in
   ()
 ]}
-}
 
